@@ -1,0 +1,52 @@
+/// Public input fields of the stock Ethereum light-client profile.
+#[derive(Copy)]
+pub struct Ethereum {
+    pub genesis_time_s: u64,
+    pub seconds_per_slot: u64,
+    pub genesis_validators_root: [u8; 32],
+    pub fork_epochs: [u64; 6],
+    pub fork_versions: [u32; 6],
+    pub supported_until_epoch: u64,
+    pub history_storage_address: [u8; 20],
+    pub history_storage_code_hash: [u8; 32],
+    pub history_serve_window: u64,
+}
+#[derive(Copy)]
+pub struct Bsc {
+    pub chain_id: u64,
+    pub epoch_length: u64,
+    pub supported_from_ms: u64,
+    pub supported_until_ms: u64,
+}
+#[derive(Copy)]
+pub struct Ton {
+    pub testnet: bool,
+    pub zerostate_root_hash: [u8; 32],
+    pub zerostate_file_hash: [u8; 32],
+    pub freshness_margin_ms: u64,
+    pub supported_until_ms: u64,
+}
+/// Fixed-layout Keccak-256 policy commitment of an individual profile.
+pub fn ethereum(p: &Ethereum) -> [u8; 32];
+pub fn bsc(p: &Bsc) -> [u8; 32];
+pub fn ton(p: &Ton) -> [u8; 32];
+pub fn genesis_ethereum() -> Ethereum;
+pub fn genesis_bsc() -> Bsc;
+pub fn genesis_ton(testnet: bool) -> Ton;
+/// The explicit version and content hash recorded for one external light-client network.
+#[derive(Copy)]
+pub struct Selection {
+    pub version: u32,
+    pub profile_hash: [u8; 32],
+}
+#[derive(Copy)]
+pub struct Active {
+    pub ethereum: Selection,
+    pub bsc: Selection,
+    pub ton: Selection,
+    pub ton_testnet: Selection,
+}
+/// Hash the selection in consensus network order, including the full four-byte versions.
+pub fn policy_hash(active: &Active) -> [u8; 32];
+/// Derive the compiled genesis selection, version one for all four networks.
+pub fn genesis() -> Active;

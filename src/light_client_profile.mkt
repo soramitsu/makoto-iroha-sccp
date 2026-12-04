@@ -1,0 +1,707 @@
+use sha3::Algorithm;
+fn begin(domain: &[u8]) -> sha3::Hasher {
+    let mut h = sha3::new(Algorithm::Keccak256);
+    sha3::update(&mut h, &domain);
+    h
+}
+fn be(h: &mut sha3::Hasher, n: u64, width: usize) {
+    let mut bytes = [0u8; 8];
+    let mut i: usize = 0;
+    while i < width
+        decreases width - i
+    {
+        bytes[i] = ((n >> (8 * ((width - i - 1) as u32))) & 255) as u8;
+        i += 1;
+    }
+    let ok = sha3::update_range(&mut h, &bytes, 0, width);
+    assert ok;
+}
+fn finish(h: &sha3::Hasher) -> [u8; 32] {
+    let mut digest = [0u8; 32];
+    let ok = sha3::finalize(&h, &mut digest);
+    assert ok;
+    digest
+}
+pub fn ethereum(p: &Ethereum) -> [u8; 32] {
+    let tag = b"SCCP/LC/PROFILE/ETHEREUM/V1";
+    let mut h = begin(&tag);
+    be(&mut h, p.genesis_time_s, 8);
+    be(&mut h, p.seconds_per_slot, 8);
+    sha3::update(&mut h, &p.genesis_validators_root);
+    let mut i: usize = 0;
+    while i < 6
+        decreases 6 - i
+    {
+        be(&mut h, p.fork_epochs[i], 8);
+        be(&mut h, p.fork_versions[i] as u64, 4);
+        i += 1;
+    }
+    be(&mut h, p.supported_until_epoch, 8);
+    sha3::update(&mut h, &p.history_storage_address);
+    sha3::update(&mut h, &p.history_storage_code_hash);
+    be(&mut h, p.history_serve_window, 8);
+    // Finality participation threshold, update, ancestry and backfill bounds and source drift.
+    be(&mut h, 342, 8);
+    be(&mut h, 16, 8);
+    be(&mut h, 256, 8);
+    be(&mut h, 256, 8);
+    be(&mut h, 60000, 8);
+    finish(&h)
+}
+pub fn bsc(p: &Bsc) -> [u8; 32] {
+    let tag = b"SCCP/LC/PROFILE/BSC/V1";
+    let mut h = begin(&tag);
+    be(&mut h, p.chain_id, 8);
+    be(&mut h, p.epoch_length, 8);
+    be(&mut h, p.supported_from_ms, 8);
+    be(&mut h, p.supported_until_ms, 8);
+    // Advance steps, segment headers, validators and source-clock drift.
+    be(&mut h, 16, 8);
+    be(&mut h, 256, 8);
+    be(&mut h, 64, 8);
+    be(&mut h, 60000, 8);
+    finish(&h)
+}
+pub fn ton(p: &Ton) -> [u8; 32] {
+    let tag = b"SCCP/LC/PROFILE/TON/V1";
+    let mut h = begin(&tag);
+    // Signed TON network identifiers −3 and −239 in four-byte big-endian representation.
+    be(&mut h, if p.testnet { 4294967293u64 } else { 4294967057u64 }, 4);
+    sha3::update(&mut h, &p.zerostate_root_hash);
+    sha3::update(&mut h, &p.zerostate_file_hash);
+    be(&mut h, p.freshness_margin_ms, 8);
+    be(&mut h, p.supported_until_ms, 8);
+    // Advance hops, shard links and source-clock drift.
+    be(&mut h, 16, 8);
+    be(&mut h, 32, 8);
+    be(&mut h, 60000, 8);
+    finish(&h)
+}
+fn selected(h: &mut sha3::Hasher, p: &Selection) {
+    be(&mut h, p.version as u64, 4);
+    sha3::update(&mut h, &p.profile_hash);
+}
+pub fn policy_hash(active: &Active) -> [u8; 32] {
+    let tag = b"SCCP/LC/ACTIVE_PROFILES/V1";
+    let mut h = begin(&tag);
+    selected(&mut h, &active.ethereum);
+    selected(&mut h, &active.bsc);
+    selected(&mut h, &active.ton);
+    selected(&mut h, &active.ton_testnet);
+    finish(&h)
+}
+pub fn genesis() -> Active {
+    let e = genesis_ethereum();
+    let b = genesis_bsc();
+    let t = genesis_ton(false);
+    let test = genesis_ton(true);
+    Active {
+        ethereum: Selection { version: 1, profile_hash: ethereum(&e) },
+        bsc: Selection { version: 1, profile_hash: bsc(&b) },
+        ton: Selection { version: 1, profile_hash: ton(&t) },
+        ton_testnet: Selection { version: 1, profile_hash: ton(&test) },
+    }
+}
+
+pub fn genesis_ethereum() -> Ethereum {
+    Ethereum {
+        genesis_time_s: 1606824023,
+        seconds_per_slot: 12,
+        genesis_validators_root: [
+            0x4b,
+            0x36,
+            0x3d,
+            0xb9,
+            0x4e,
+            0x28,
+            0x61,
+            0x20,
+            0xd7,
+            0x6e,
+            0xb9,
+            0x5,
+            0x34,
+            0xf,
+            0xdd,
+            0x4e,
+            0x54,
+            0xbf,
+            0xe9,
+            0xf0,
+            0x6b,
+            0xf3,
+            0x3f,
+            0xf6,
+            0xcf,
+            0x5a,
+            0xd2,
+            0x7f,
+            0x51,
+            0x1b,
+            0xfe,
+            0x95,
+        ],
+        fork_epochs: [74240, 144896, 194048, 269568, 364032, 411392],
+        fork_versions: [0x1000000, 0x2000000, 0x3000000, 0x4000000, 0x5000000, 0x6000000],
+        supported_until_epoch: 540337,
+        history_storage_address: [
+            0x0,
+            0x0,
+            0xf9,
+            0x8,
+            0x27,
+            0xf1,
+            0xc5,
+            0x3a,
+            0x10,
+            0xcb,
+            0x7a,
+            0x2,
+            0x33,
+            0x5b,
+            0x17,
+            0x53,
+            0x20,
+            0x0,
+            0x29,
+            0x35,
+        ],
+        history_storage_code_hash: [
+            0x6e,
+            0x49,
+            0xe6,
+            0x67,
+            0x82,
+            0x3,
+            0x7c,
+            0x5,
+            0x55,
+            0x89,
+            0x78,
+            0x70,
+            0xe2,
+            0x9f,
+            0xa5,
+            0xe5,
+            0x52,
+            0xda,
+            0xf4,
+            0x71,
+            0x95,
+            0x52,
+            0x13,
+            0x1a,
+            0xa,
+            0xbc,
+            0xe7,
+            0x79,
+            0xda,
+            0xec,
+            0xa,
+            0x5d,
+        ],
+        history_serve_window: 8191,
+    }
+}
+pub fn genesis_bsc() -> Bsc {
+    Bsc {
+        chain_id: 56,
+        epoch_length: 1000,
+        supported_from_ms: 1777343400000,
+        supported_until_ms: 1814313600000,
+    }
+}
+pub fn genesis_ton(testnet: bool) -> Ton {
+    if testnet {
+        Ton {
+            testnet: testnet,
+            zerostate_root_hash: [
+                0x82,
+                0x3f,
+                0x81,
+                0xf3,
+                0x6,
+                0xff,
+                0x2,
+                0x69,
+                0x4f,
+                0x93,
+                0x5c,
+                0xf5,
+                0x2,
+                0x15,
+                0x48,
+                0xe3,
+                0xce,
+                0x2b,
+                0x86,
+                0xb5,
+                0x29,
+                0x81,
+                0x2a,
+                0xf6,
+                0xa1,
+                0x21,
+                0x48,
+                0x87,
+                0x9e,
+                0x95,
+                0xa1,
+                0x28,
+            ],
+            zerostate_file_hash: [
+                0x67,
+                0xe2,
+                0xa,
+                0xc1,
+                0x84,
+                0xb9,
+                0xe0,
+                0x39,
+                0xa6,
+                0x26,
+                0x67,
+                0xac,
+                0xc3,
+                0xf9,
+                0xc0,
+                0xf,
+                0x90,
+                0xf3,
+                0x59,
+                0xa7,
+                0x67,
+                0x38,
+                0x23,
+                0x33,
+                0x79,
+                0xef,
+                0xa4,
+                0x76,
+                0x4,
+                0x98,
+                0xc,
+                0xe8,
+            ],
+            freshness_margin_ms: 3600000,
+            supported_until_ms: 1814313600000,
+        }
+    } else {
+        Ton {
+            testnet: testnet,
+            zerostate_root_hash: [
+                0x17,
+                0xa3,
+                0xa9,
+                0x29,
+                0x92,
+                0xaa,
+                0xbe,
+                0xa7,
+                0x85,
+                0xa7,
+                0xa0,
+                0x90,
+                0x98,
+                0x5a,
+                0x26,
+                0x5c,
+                0xd3,
+                0x1f,
+                0x32,
+                0x3d,
+                0x84,
+                0x9d,
+                0xa5,
+                0x12,
+                0x39,
+                0x73,
+                0x7e,
+                0x32,
+                0x1f,
+                0xb0,
+                0x55,
+                0x69,
+            ],
+            zerostate_file_hash: [
+                0x5e,
+                0x99,
+                0x4f,
+                0xcf,
+                0x4d,
+                0x42,
+                0x5c,
+                0xa,
+                0x6c,
+                0xe6,
+                0xa7,
+                0x92,
+                0x59,
+                0x4b,
+                0x71,
+                0x73,
+                0x20,
+                0x5f,
+                0x74,
+                0xa,
+                0x39,
+                0xcd,
+                0x56,
+                0xf5,
+                0x37,
+                0xde,
+                0xfd,
+                0x28,
+                0xb4,
+                0x8a,
+                0xf,
+                0x6e,
+            ],
+            freshness_margin_ms: 3600000,
+            supported_until_ms: 1814313600000,
+        }
+    }
+}
+
+#[test]
+fn stock_genesis_profiles_and_active_policy_match_rust() {
+    let v = genesis();
+    let hash = policy_hash(&v);
+    let ethereum_expected: [u8; 32] = [
+        0xe7,
+        0xe0,
+        0x4e,
+        0xc6,
+        0x5e,
+        0x85,
+        0x12,
+        0x48,
+        0x55,
+        0xe0,
+        0xc7,
+        0x50,
+        0xa6,
+        0x3d,
+        0xe3,
+        0x7a,
+        0x44,
+        0x85,
+        0xbe,
+        0xcc,
+        0x8e,
+        0xc6,
+        0x98,
+        0x83,
+        0x5f,
+        0x58,
+        0x9e,
+        0x6e,
+        0x61,
+        0x8b,
+        0x43,
+        0x1c,
+    ];
+    assert v.ethereum.profile_hash == ethereum_expected;
+    let bsc_expected: [u8; 32] = [
+        0x19,
+        0x54,
+        0x89,
+        0xd8,
+        0xf3,
+        0xc2,
+        0x95,
+        0x20,
+        0x84,
+        0x67,
+        0x4e,
+        0x3a,
+        0x86,
+        0x55,
+        0xb9,
+        0xf5,
+        0xed,
+        0xb6,
+        0xf6,
+        0x62,
+        0x9c,
+        0xec,
+        0xe8,
+        0xdc,
+        0x4,
+        0xaf,
+        0x94,
+        0xa0,
+        0x91,
+        0x7a,
+        0xee,
+        0x96,
+    ];
+    assert v.bsc.profile_hash == bsc_expected;
+    let ton_expected: [u8; 32] = [
+        0x9d,
+        0x86,
+        0xa6,
+        0x6b,
+        0x3c,
+        0xda,
+        0x9a,
+        0x87,
+        0x6b,
+        0x31,
+        0x9c,
+        0xe1,
+        0xb8,
+        0x5f,
+        0x75,
+        0xed,
+        0x50,
+        0xcb,
+        0xdb,
+        0xc,
+        0x23,
+        0xff,
+        0x87,
+        0x4b,
+        0xd4,
+        0xbe,
+        0x79,
+        0x97,
+        0x2d,
+        0x93,
+        0xc1,
+        0xa8,
+    ];
+    assert v.ton.profile_hash == ton_expected;
+    let ton_testnet_expected: [u8; 32] = [
+        0x24,
+        0xb3,
+        0xc7,
+        0x8f,
+        0xcd,
+        0xf4,
+        0x9,
+        0xc2,
+        0x87,
+        0xe,
+        0x4e,
+        0x32,
+        0xaa,
+        0x84,
+        0x0,
+        0x47,
+        0x2b,
+        0xa2,
+        0x19,
+        0x60,
+        0x75,
+        0x43,
+        0x73,
+        0x90,
+        0xe2,
+        0x9f,
+        0x33,
+        0xac,
+        0xce,
+        0xc1,
+        0x6d,
+        0x18,
+    ];
+    assert v.ton_testnet.profile_hash == ton_testnet_expected;
+    let genesis_expected: [u8; 32] = [
+        0xf7,
+        0x6d,
+        0xe8,
+        0x7d,
+        0xc6,
+        0xc9,
+        0x38,
+        0x4d,
+        0x98,
+        0x46,
+        0xb2,
+        0x6b,
+        0xd1,
+        0x80,
+        0x9a,
+        0xb7,
+        0x72,
+        0x95,
+        0xe6,
+        0x93,
+        0xaa,
+        0xe0,
+        0xde,
+        0x85,
+        0x8a,
+        0x34,
+        0xc,
+        0x30,
+        0x50,
+        0xd7,
+        0x14,
+        0x93,
+    ];
+    assert hash == genesis_expected;
+}
+
+#[test]
+fn modified_profile_fields_and_version_order_match_rust() {
+    let mut e = genesis_ethereum();
+    e.genesis_time_s = u64::MAX;
+    e.genesis_validators_root[31] ^= 128;
+    e.history_storage_address[0] ^= 1;
+    let eh = ethereum(&e);
+    let mut b = genesis_bsc();
+    b.epoch_length = 0x123456789;
+    b.supported_from_ms = 5;
+    let bh = bsc(&b);
+    let mut t = genesis_ton(true);
+    t.supported_until_ms = 0x8877665544332211;
+    t.zerostate_file_hash[31] ^= 63;
+    let th = ton(&t);
+    let mut a = genesis();
+    a.ethereum.version = 0xaabbccdd;
+    a.bsc.profile_hash = eh;
+    a.ton_testnet.profile_hash = th;
+    let ah = policy_hash(&a);
+    let ethereum_expected: [u8; 32] = [
+        211,
+        104,
+        36,
+        111,
+        105,
+        225,
+        239,
+        116,
+        118,
+        52,
+        121,
+        232,
+        206,
+        169,
+        65,
+        22,
+        118,
+        99,
+        117,
+        209,
+        113,
+        126,
+        185,
+        159,
+        140,
+        124,
+        151,
+        46,
+        67,
+        12,
+        200,
+        192,
+    ];
+    assert eh == ethereum_expected;
+    let bsc_expected: [u8; 32] = [
+        253,
+        103,
+        180,
+        149,
+        246,
+        42,
+        87,
+        191,
+        242,
+        53,
+        7,
+        139,
+        214,
+        68,
+        207,
+        234,
+        204,
+        94,
+        89,
+        16,
+        77,
+        58,
+        113,
+        33,
+        237,
+        32,
+        135,
+        55,
+        94,
+        37,
+        119,
+        212,
+    ];
+    assert bh == bsc_expected;
+    let ton_expected: [u8; 32] = [
+        229,
+        115,
+        41,
+        206,
+        7,
+        125,
+        46,
+        86,
+        4,
+        207,
+        248,
+        202,
+        140,
+        62,
+        63,
+        97,
+        50,
+        156,
+        79,
+        141,
+        47,
+        218,
+        122,
+        236,
+        148,
+        219,
+        82,
+        189,
+        31,
+        195,
+        78,
+        199,
+    ];
+    assert th == ton_expected;
+    let active_expected: [u8; 32] = [
+        108,
+        166,
+        12,
+        17,
+        148,
+        229,
+        235,
+        184,
+        2,
+        198,
+        128,
+        236,
+        239,
+        178,
+        186,
+        209,
+        14,
+        75,
+        80,
+        88,
+        23,
+        143,
+        64,
+        180,
+        238,
+        241,
+        178,
+        248,
+        22,
+        224,
+        163,
+        192,
+    ];
+    assert ah == active_expected;
+}

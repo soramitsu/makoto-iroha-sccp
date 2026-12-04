@@ -1,0 +1,13 @@
+[package]
+name = "iroha_sccp"
+version = "0.1.0"
+edition = "2027"
+
+[toolchain]
+makoto = "0.1.0"
+
+[library]
+modules = ["light_client_profile"]
+
+[dependencies]
+sha3 = { path = "../sha3" }

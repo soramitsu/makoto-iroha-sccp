@@ -1,0 +1,18 @@
+fn print_hash(value:&[u8;32]) uses io{
+    let mut i:usize=0;while i<32 decreases 32-i{print_uint(value[i] as u64);println();i+=1;}
+}
+fn main()->u8 uses io {
+    let mut active=light_client_profile::genesis();
+    print_hash(&active.ethereum.profile_hash);print_hash(&active.bsc.profile_hash);
+    print_hash(&active.ton.profile_hash);print_hash(&active.ton_testnet.profile_hash);
+    let whole=light_client_profile::policy_hash(&active);print_hash(&whole);
+    let mut eth=light_client_profile::genesis_ethereum();eth.genesis_time_s=u64::MAX;
+    eth.genesis_validators_root[31]^=128;eth.history_storage_address[0]^=1;
+    let eh=light_client_profile::ethereum(&eth);print_hash(&eh);
+    let mut bsc=light_client_profile::genesis_bsc();bsc.epoch_length=0x123456789;bsc.supported_from_ms=5;
+    let bh=light_client_profile::bsc(&bsc);print_hash(&bh);
+    let mut ton=light_client_profile::genesis_ton(true);ton.supported_until_ms=0x8877665544332211;
+    ton.zerostate_file_hash[31]^=63;let th=light_client_profile::ton(&ton);print_hash(&th);
+    active.ethereum.version=0xaabbccdd;active.bsc.profile_hash=eh;active.ton_testnet.profile_hash=th;
+    let changed=light_client_profile::policy_hash(&active);print_hash(&changed);0
+}
